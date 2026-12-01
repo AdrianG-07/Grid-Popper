@@ -34,3 +34,25 @@ Holding a key counts as one press.
 - `src/grid_popper.s`: the assembly program (in progress)
 - `reference/grid.c`: C reference version the assembly follows
 - `reference/objectives`: objective requirements
+
+## Flowchart:
+
+```
+start -> draw_grid + PRESENT, count = 0
+              |
+              v
+   +----> read key buffer
+   |          |
+   |      key == 0? --- yes --> (back to read key buffer)
+   |          | no
+   |      Enter? ------ yes --> count == 1024? -- yes --> draw_grid + PRESENT, count = 0
+   |          | no                   | no
+   |          |                  fill_tile(count, black) + PRESENT, count++
+   |          |
+   |      Backspace? -- yes --> count > 0? -- yes --> count--, fill_tile(count, white) + PRESENT
+   |          | no                   | no: nothing
+   |          v
+   |      wait for release, empty key buffer   (every branch above ends here)
+   |          |
+   +----------+
+```
