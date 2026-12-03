@@ -1,17 +1,12 @@
 /* Grid-Popper: C reference for the assembly version.
  * Written with simple statements so each maps to a few instructions.
  * Hardware values were checked against MustyV-Playground.html.
+ * The monitor size is read at startup, so no resolution setting is needed.
  */
 #include <stdint.h>
 
-#define WIDTH      320      /* MustyV preset 320x240 */
-#define HEIGHT     240
-#define CELL       7        /* 6x6 tile + 1-pixel line; largest that fits */
-#define N          32
-#define TOTAL      1024
-#define SIZE       (N * CELL + 1)
-#define X0         ((WIDTH  - SIZE) / 2)
-#define Y0         ((HEIGHT - SIZE) / 2)
+#define N          8        /* cells per side */
+#define TOTAL      64       /* N * N */
 #define KEY_ENTER  13
 #define KEY_BACK   8        /* Backspace */
 #define C_BLACK    0        /* tile */
@@ -20,34 +15,53 @@
 
 #ifndef FB                  /* a PC test can override these */
 #define FB         ((volatile uint8_t  *)0x20000000)
+#define VGA_W()    (*(volatile uint32_t *)0x21001000)   /* monitor width, read only */
+#define VGA_H()    (*(volatile uint32_t *)0x21001004)   /* monitor height, read only */
 #define PRESENT()  (*(volatile uint32_t *)0x21001008 = 1)
 #define READ_KEY() (*(volatile uint32_t *)0x4000002c)   /* 0 if empty; consumes */
 #define READ_HELD() (*(volatile uint32_t *)0x40000028)  /* 0 if no key is down */
 #endif
 
-int count = 0;              /* tiles filled, 0..1024; also the next tile */
+int count = 0;              /* tiles filled, 0..TOTAL; also the next tile */
+int scr_w = 0;              /* monitor width = row stride */
+int cell = 0;               /* pixels per cell: tile + 1-pixel line */
+int size = 0;               /* grid square side = N * cell + 1 */
+int x0 = 0;                 /* grid left edge, centered */
+int y0 = 0;                 /* grid top edge, centered */
+
+/* once at startup: fit the grid to the monitor and center it */
+void setup_grid(void) {
+    int w = VGA_W();
+    int h = VGA_H();
+    int m = w < h ? w : h;
+    scr_w = w;
+    cell = (m - 1) / N;     /* largest cell that fits */
+    size = N * cell + 1;
+    x0 = (w - size) / 2;
+    y0 = (h - size) / 2;
+}
 
 /* leaf: fill a w x h rectangle at (x, y) */
 void fill_rect(int x, int y, int w, int h, int color) {
-    volatile uint8_t *row = FB + y * WIDTH + x;
+    volatile uint8_t *row = FB + y * scr_w + x;
     while (h > 0) {
         volatile uint8_t *p = row;
         int i = w;
         while (i > 0) { *p = color; p = p + 1; i = i - 1; }
-        row = row + WIDTH;
+        row = row + scr_w;
         h = h - 1;
     }
 }
 
-/* non-leaf: white square, then 33 vertical and 33 horizontal lines */
+/* non-leaf: white square, then N+1 vertical and N+1 horizontal lines */
 void draw_grid(void) {
-    fill_rect(X0, Y0, SIZE, SIZE, C_WHITE);
+    fill_rect(x0, y0, size, size, C_WHITE);
     int offset = 0;
     int i = 0;
     while (i <= N) {
-        fill_rect(X0 + offset, Y0, 1, SIZE, C_LINE);
-        fill_rect(X0, Y0 + offset, SIZE, 1, C_LINE);
-        offset = offset + CELL;
+        fill_rect(x0 + offset, y0, 1, size, C_LINE);
+        fill_rect(x0, y0 + offset, size, 1, C_LINE);
+        offset = offset + cell;
         i = i + 1;
     }
     PRESENT();
@@ -55,10 +69,10 @@ void draw_grid(void) {
 
 /* non-leaf: paint the interior of tile n, right to left, top to bottom */
 void fill_tile(int n, int color) {
-    int row = n >> 5;
-    int col = 31 - (n & 31);
-    fill_rect(X0 + col * CELL + 1, Y0 + row * CELL + 1,
-              CELL - 1, CELL - 1, color);
+    int row = n / N;
+    int col = (N - 1) - (n % N);
+    fill_rect(x0 + col * cell + 1, y0 + row * cell + 1,
+              cell - 1, cell - 1, color);
     PRESENT();
 }
 
@@ -98,6 +112,7 @@ void poll_key(void) {
 
 #ifndef TEST
 int main(void) {
+    setup_grid();
     draw_grid();
     while (1) poll_key();
 }
