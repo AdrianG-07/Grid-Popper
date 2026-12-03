@@ -4,12 +4,12 @@
 .equ TOTAL, 64 # N * N
 
 # Hardware
-.equ FB, 0x20000000         # framebuffer, 1 byte per pixel, row stride = width
-.equ VGA_W, 0x21001000      # monitor width in pixels (read only)
-.equ VGA_H, 0x21001004      # monitor height in pixels (read only)
-.equ PRESENT, 0x21001008    # any write shows the frame
-.equ HELD, 0x40000028       # key held now, 0 if none
-.equ KEYS, 0x4000002c       # next buffered key, 0 if empty; read consumes
+.equ FB, 0x20000000 # framebuffer, 1 byte per pixel, row stride = width
+.equ VGA_W, 0x21001000  # monitor width in pixels (read only)
+.equ VGA_H, 0x21001004  # monitor height in pixels (read only)
+.equ PRESENT, 0x21001008 # any write shows the frame
+.equ HELD, 0x40000028  # key held now, 0 if none
+.equ KEYS, 0x4000002c  # next buffered key, 0 if empty; read consumes
 
 # Keys and colors
 .equ KEY_ENTER, 13
@@ -19,12 +19,12 @@
 .equ C_LINE, 9
 
 .data
-count:  .word 0             # tiles filled, 0..TOTAL; also the next tile
-g_w:    .word 0             # monitor width (row stride)
-g_cell: .word 0             # pixels per cell: 6x6 tile + 1-pixel line, scaled
-g_size: .word 0             # grid square side = N * g_cell + 1
-g_x0:   .word 0             # grid left edge (centered)
-g_y0:   .word 0             # grid top edge (centered)
+count:  .word 0    # tiles filled, 0..TOTAL; also the next tile
+g_w:  .word 0   # monitor width (row stride)
+g_cell: .word 0   # pixels per cell: 6x6 tile + 1-pixel line, scaled
+g_size: .word 0  # grid square side = N * g_cell + 1
+g_x0: .word 0   # grid left edge (centered)
+g_y0: .word 0   # grid top edge (centered)
 .text
 
 # main: size the grid to the monitor, draw it, then poll the keyboard forever
@@ -33,43 +33,39 @@ main:
     call draw_grid
 main_loop:
     call poll_key
-    j    main_loop
+    j  main_loop
 
 
 # setup_grid read the monitor size and store the grid layout
 setup_grid:
     addi sp, sp, -16
-    sw   ra, 12(sp)
-    li   t0, VGA_W
-    lw   a0, 0(t0)  # a0 = W
-    lw   a1, 4(t0)   # a1 = H
-    la   t1, g_w
-    sw   a0, 0(t1)
-    mv   t2, a0 # min(W, H)
-    ble  t2, a1, sg_min
-    mv   t2, a1
+    sw ra, 12(sp)
+    li t0, VGA_W
+    lw a0, 0(t0)  # a0 = W
+    lw a1, 4(t0)   # a1 = H
+    la t1, g_w
+    sw  a0, 0(t1)
+    mv t2, a0 # min(W, H)
+    ble t2, a1, sg_min
+    mv t2, a1
 sg_min:
     addi t2, t2, -1
     li   t3, N
     div  t2, t2, t3   # cell = (min - 1) / N
     la   t1, g_cell
     sw   t2, 0(t1)
-
     mul  t4, t2, t3   # N * cell
     addi t4, t4, 1   # size = N * cell + 1
     la   t1, g_size
     sw   t4, 0(t1)
-
     sub  t5, a0, t4  # x0 = (W - size) / 2
     srai t5, t5, 1
     la   t1, g_x0
     sw   t5, 0(t1)
-
     sub  t5, a1, t4   # y0 = (H - size) / 2
     srai t5, t5, 1
     la   t1, g_y0
     sw   t5, 0(t1)
-
     lw   ra, 12(sp)
     addi sp, sp, 16
     ret
@@ -78,7 +74,7 @@ sg_min:
 
 fill_rect:
     la t3, g_w
-    lw t3, 0(t3)  # stride = monitor width
+    lw t3, 0(t3)  # monitor width
     mul t0, a1, t3 # y * W
     add t0, t0, a0  # + x
     li t1, FB
