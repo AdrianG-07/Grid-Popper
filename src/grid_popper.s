@@ -90,132 +90,140 @@ sg_min:
     addi sp, sp, 16
     ret
 
-# ---------------------------------------------------------------
-# fill_rect(a0=x, a1=y, a2=w, a3=h, a4=color)   leaf
+# fill_rect(a0=x, a1=y, a2=w, a3=h, a4=color)
 # t0 = row start, t1 = pixel pointer, t2 = pixels left in row, t3 = stride
-# ---------------------------------------------------------------
-fill_rect:
-    la   t3, g_w
-    lw   t3, 0(t3)          # stride = monitor width
-    mul  t0, a1, t3         # y * W
-    add  t0, t0, a0         # + x
-    li   t1, FB
-    add  t0, t0, t1         # row = FB + y*W + x
-fr_row:
-    blez a3, fr_done
-    mv   t1, t0             # p = row
-    mv   t2, a2             # i = w
-fr_pixel:
-    blez t2, fr_next
-    sb   a4, 0(t1)
-    addi t1, t1, 1
-    addi t2, t2, -1
-    j    fr_pixel
-fr_next:
-    add  t0, t0, t3         # next row
-    addi a3, a3, -1
-    j    fr_row
-fr_done:
-    ret
 
-# ---------------------------------------------------------------
+fill_rect: # Program basic drawing function for rectangles
+    la t3, g_w # monitor width ->t3
+    lw t3, 0(t3) # t3 ->width
+    mul t0, a1, t3 # skip y rows
+    add t0, t0, a0  # add x to reach starting coloum
+    li t1, FB # t1 gets FB starting address 
+    add t0, t0, t1  # address first pixel
+    
+fr_row: #Loop draws 1 row at time
+    blez a3, fr_done #if no pixels, finish
+    mv t1, t0 # starting rows first pixel
+    mv t2, a2 # reset pixels to width
+    
+fr_pixel: #paints pixel across one row
+    blez t2, fr_next #row done? move down
+    sb a4, 0(t1) #paint current pixel
+    addi t1, t1, 1 # one pixel right
+    addi t2, t2, -1 # decrease # of pixels remaining
+    j fr_pixel #repeat across row
+    
+fr_next: 
+    add t0, t0, t3 # next row down one
+    addi a3, a3, -1 # decrease rows left to draw
+    j fr_row # repeat for next row
+    
+fr_done: 
+    ret # return draw grid or tile
+
+
 # draw_grid()   white square, then N+1 vertical + N+1 horizontal lines
 # s0 = offset of this line, s1 = line number (0..N)
-# ---------------------------------------------------------------
+
 draw_grid:
-    addi sp, sp, -16
-    sw   ra, 12(sp)
-    sw   s0, 8(sp)
-    sw   s1, 4(sp)
+    addi sp, sp, -16 # reserves 16 bytes on stack
+    sw ra, 12(sp) # save return address
+    sw s0, 8(sp) #save callers s0
+    sw s1, 4(sp) # save caller S1
 
-    la   t0, g_x0           # fill_rect(x0, y0, size, size, white)
-    lw   a0, 0(t0)
-    la   t0, g_y0
-    lw   a1, 0(t0)
-    la   t0, g_size
-    lw   a2, 0(t0)
-    lw   a3, 0(t0)
-    li   a4, C_WHITE
-    call fill_rect
+#Paint grid white
+    la t0, g_x0   #grid left edge
+    lw a0, 0(t0) # starting x
+    la t0, g_y0 #grid top edge
+    lw a1, 0(t0) #starting y
+    la  t0, g_size # grid total size
+    lw a2, 0(t0) #width 
+    lw a3, 0(t0) #height
+    li a4, C_WHITE #color
+    call fill_rect #calls function to paint
+    li s0, 0 #start offset at 0
+    li s1, 0 #start line num 0
 
-    li   s0, 0
-    li   s1, 0
-dg_loop:
-    li   t0, N
-    bgt  s1, t0, dg_done    # while (i <= N)
+    
+dg_loop: # draws the grid lines
+    li t0, N #Load number of cells per side
+    bgt s1, t0, dg_done   #Stop after drawing lines
 
-    la   t0, g_x0           # vertical line at x0 + offset
-    lw   a0, 0(t0)
-    add  a0, a0, s0
-    la   t0, g_y0
-    lw   a1, 0(t0)
-    li   a2, 1
-    la   t0, g_size
-    lw   a3, 0(t0)
-    li   a4, C_LINE
-    call fill_rect
+    la t0, g_x0    #left edge       
+    lw a0, 0(t0) #load starting x
+    add a0, a0, s0 #move right by offset
+    la t0, g_y0 # upper top edge
+    lw a1, 0(t0) #
+    li a2, 1 #line width 1 pixel
+    la t0, g_size #grade size
+    lw a3, 0(t0) #line height
+    li a4, C_LINE #select color
+    call fill_rect #Draw
 
-    la   t0, g_x0           # horizontal line at y0 + offset
-    lw   a0, 0(t0)
-    la   t0, g_y0
-    lw   a1, 0(t0)
-    add  a1, a1, s0
-    la   t0, g_size
-    lw   a2, 0(t0)
-    li   a3, 1
-    li   a4, C_LINE
-    call fill_rect
+    la t0, g_x0  #Horizontal line
+    lw a0, 0(t0)
+    la t0, g_y0
+    lw a1, 0(t0)
+    add a1, a1, s0
+    la t0, g_size
+    lw a2, 0(t0)
+    li a3, 1
+    li a4, C_LINE
+    call fill_rect # Draws Line
 
-    la   t0, g_cell         # offset += cell
-    lw   t0, 0(t0)
-    add  s0, s0, t0
-    addi s1, s1, 1
-    j    dg_loop
+    la t0, g_cell #get line spacing variable
+    lw t0, 0(t0) #read and load word
+    add s0, s0, t0 #offset
+    addi s1, s1, 1 #advance
+    j dg_loop
+    
 dg_done:
-    li   t0, PRESENT
-    sw   zero, 0(t0)
+    li t0, PRESENT #Load display update address
+    sw zero, 0(t0) #Display grid 
+    lw s1, 4(sp) #Restore
+    lw s0, 8(sp)
+    lw ra, 12(sp)
+    addi sp, sp, 16 #release bytes reserved on stack
+    ret 
 
-    lw   s1, 4(sp)
-    lw   s0, 8(sp)
-    lw   ra, 12(sp)
-    addi sp, sp, 16
-    ret
-
-# ---------------------------------------------------------------
 # fill_tile(a0=n, a1=color)   paint the inside of tile n
-# row = n / N, col = N - 1 - n % N (right to left, top to bottom)
-# ---------------------------------------------------------------
-fill_tile:
-    addi sp, sp, -16
-    sw   ra, 12(sp)
 
-    li   t2, N
-    divu t0, a0, t2         # row = n / N
-    remu t1, a0, t2         # n % N
-    li   t2, N-1
-    sub  t1, t2, t1         # col = N - 1 - n % N
-    mv   a4, a1             # color
+fill_tile: #paints inside of one tile
+    addi sp, sp, -16 # Reserves stack space
+    sw ra, 12(sp) # Save return address
+    
+#tile number into row and column
+    li t2, N #load cells per row
+    divu t0, a0, t2  # row = tile num/8
+    remu t1, a0, t2   # position = tile num/8
+    li t2, N-1 #rightmost coloum
+    sub t1, t2, t1    # reverse coloum order
+    mv a4, a1      # color
 
-    la   t3, g_cell
-    lw   t3, 0(t3)
-    mul  t1, t1, t3
-    mul  t0, t0, t3
-    la   t2, g_x0
-    lw   t2, 0(t2)
-    add  a0, t1, t2
-    addi a0, a0, 1          # x = x0 + col*cell + 1 (skip the line)
-    la   t2, g_y0
-    lw   t2, 0(t2)
-    add  a1, t0, t2
-    addi a1, a1, 1          # y = y0 + row*cell + 1
+#pixel offet
+    la t3, g_cell
+    lw t3, 0(t3)
+    mul t1, t1, t3
+    mul t0, t0, t3
+#starting x
+    la t2, g_x0
+    lw t2, 0(t2)
+    add a0, t1, t2
+    addi a0, a0, 1        
+#starting y
+    la t2, g_y0
+    lw t2, 0(t2)
+    add a1, t0, t2
+    addi a1, a1, 1        
+
     addi a2, t3, -1         # tile is cell-1 pixels square
     addi a3, t3, -1
     call fill_rect
 
-    li   t0, PRESENT
-    sw   zero, 0(t0)
+    li t0, PRESENT
+    sw zero, 0(t0)
 
-    lw   ra, 12(sp)
+    lw ra, 12(sp)
     addi sp, sp, 16
     ret
 
@@ -224,23 +232,22 @@ fill_tile:
 # ---------------------------------------------------------------
 on_enter:
     addi sp, sp, -16
-    sw   ra, 12(sp)
-
-    la   t0, count
-    lw   a0, 0(t0)
-    li   t1, TOTAL
-    beq  a0, t1, oe_reset
+    sw ra, 12(sp)
+    la t0, count
+    lw a0, 0(t0)
+    li t1, TOTAL
+    beq a0, t1, oe_reset
 
     addi t1, a0, 1          # count = count + 1
-    sw   t1, 0(t0)
-    li   a1, C_BLACK        # a0 is still the old count
+    sw t1, 0(t0)
+    li a1, C_BLACK        # a0 is still the old count
     call fill_tile
-    j    oe_done
+    j oe_done
 oe_reset:
-    sw   zero, 0(t0)        # count = 0
+    sw  zero, 0(t0)        # count = 0
     call draw_grid
 oe_done:
-    lw   ra, 12(sp)
+    lw ra, 12(sp)
     addi sp, sp, 16
     ret
 
